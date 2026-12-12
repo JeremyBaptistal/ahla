@@ -355,3 +355,43 @@ const SAY_LIST = [
 const sayKey = tr => String(tr).toLowerCase().replace(/\.\.\.|…/g, " ").replace(/[?!.,·]/g, " ").replace(/\s+/g, " ").trim();
 const SAY = Object.fromEntries(SAY_LIST.map(([tr, ar]) => [sayKey(tr), ar]));
 const sayFor = (tr, ar) => SAY[sayKey(tr)] || ar;
+
+// ---------- Phonetic mode ----------
+// Turns the Arabizi transliteration into a spelling that a Spanish or French
+// voice reads close to Lebanese. Example: "2ahwe" → Spanish "ajue", French "ahoué".
+// Arabic throat sounds have no exact match, so they are approximated:
+//   Spanish: 7 / h / kh → j (Latin American j is a soft h)   gh → g   3, 2 → dropped
+//   French:  kh / gh → r (the French r is close to غ)        7, 3, 2 → dropped
+function phonetic(tr, lang) {
+  let s = String(tr).toLowerCase()
+    .replace(/\.\.\.|…/g, ",").replace(/·/g, ",")
+    .replace(/\s*,\s*(,\s*)*/g, ", ").replace(/^[\s,]+|[\s,]+$/g, "")
+    .replace(/ee/g, "i")
+    .replace(/ww/g, "w");
+  if (lang === "es") {
+    s = s.replace(/kh/g, "J").replace(/sh/g, "S").replace(/gh/g, "G")
+      .replace(/j/g, "y")                       // Lebanese j (like French "je") → Spanish y
+      .replace(/[7hJ]/g, "j")                   // breathy sounds → Spanish j
+      .replace(/G([ei])/g, "gu$1").replace(/G/g, "g")
+      .replace(/g([ei])/g, "gu$1")
+      .replace(/S/g, "sh")
+      .replace(/[23]/g, "")
+      .replace(/ou/g, "u")
+      .replace(/\bw\b/g, "u").replace(/w(?=[aeiou])/g, "u")
+      .replace(/([bdfklmnpstwyz])\1/g, "$1")   // Spanish has no double letters (but keep rr)
+      .replace(/z/g, "s");
+  } else if (lang === "fr") {
+    s = s.replace(/kh|gh/g, "R")
+      .replace(/sh/g, "C")
+      .replace(/[237]/g, "")
+      .replace(/ou/g, "U").replace(/u/g, "U").replace(/w/g, "U")
+      .replace(/ei/g, "Y").replace(/ay/g, "aï")
+      .replace(/g([eiY])/g, "gu$1")
+      .replace(/e/g, "é")                       // Lebanese e is like French é/è
+      .replace(/([aéiUY])s(?=[aéiUY])/g, "$1ss") // s between vowels would sound like z
+      .replace(/([aéiUY])([nm])(?=[^aéiUYn]|$)/g, "$1$2$2") // stop nasal vowels: "enta" ≠ "anta"
+      .replace(/([^ ,?!.]*)([tdszpnm])(?=[ ,?!.]|$)/g, "$1$2e") // say final consonants: "beit" → "bèyte"
+      .replace(/C/g, "ch").replace(/U/g, "ou").replace(/Y/g, "èy").replace(/R/g, "r");
+  }
+  return s;
+}

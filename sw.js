@@ -2,7 +2,7 @@
 // Online: always fetch the latest files (so updates show up right away) and keep a copy.
 // Offline or very slow network: use the saved copy.
 // Bump VERSION when you change files.
-const VERSION = "ahla-v6";
+const VERSION = "ahla-v7";
 const FILES = [
   "./", "index.html", "styles.css", "app.js", "data.js", "voice.js", "manifest.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",

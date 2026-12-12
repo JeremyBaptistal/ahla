@@ -1,6 +1,6 @@
 // Ahla: a small Lebanese Arabic learning app. No build step, no dependencies.
 
-const APP_VERSION = "6"; // shown in Settings, so you can check your phone has the latest
+const APP_VERSION = "7"; // shown in Settings, so you can check your phone has the latest
 const KEY = "ahla-progress-v1";
 const DAY_MS = 86400000;
 const LESSON_SIZE = 6;
@@ -65,35 +65,69 @@ function toast(msg, ms = 3500) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), ms);
 }
 
-// ---------- Speech (uses the phone's built-in Arabic voice) ----------
-let arVoice = null;
-const SAMPLE = "مَرْحَبا، كِيفَكْ؟ أَنا مْنِيحْ، الحَمْدِلّا";
+// ---------- Speech ----------
+// Three ways to read a phrase (chosen in Settings):
+//   ar:      an Arabic voice reads the vowel-marked spelling from voice.js
+//   es / fr: a Spanish or French voice reads a phonetic spelling of the transliteration
+const MODES = {
+  ar: { label: "Arabic", lang: "ar", install: "Arabe" },
+  es: { label: "Spanish", lang: "es", install: "Espagnol" },
+  fr: { label: "French", lang: "fr", install: "Français" },
+};
+const SAMPLE_TR = "marhaba, kifak? ana mne7, el 7amdella. badde 2ahwe";
+const SAMPLE_PLAIN = "مرحبا، كيفك؟ أنا منيح، الحمد لله. بدي قهوة";
+const SAMPLE_MARKED = "مَرْحَبا، كِيفَكْ؟ أَنا مْنِيحْ، الحَمْدِلّا. بَدِّي أَهْوِه";
 const GOOD_VOICE = /premium|enhanced|amélior|siri|neural|natural/i;
-const arabicVoices = () => ("speechSynthesis" in window ? speechSynthesis.getVoices() : [])
-  .filter(v => v.lang && v.lang.toLowerCase().startsWith("ar"))
-  // Best-sounding voices first: Lebanese, then premium/enhanced, then the rest.
-  .sort((a, b) => (/lb/i.test(b.lang) - /lb/i.test(a.lang)) || (GOOD_VOICE.test(b.name) - GOOD_VOICE.test(a.name)));
-function findVoice() {
-  const vs = arabicVoices();
-  arVoice = vs.find(v => v.voiceURI === S.settings.voice) || vs[0] || null;
+// Lebanese Arabic voices first; Latin American Spanish (softer j, closer to Arabic h).
+const PREFERRED = { ar: /lb/i, es: /mx|us|419|co|ar/i, fr: /fr-fr/i };
+const mode = () => (MODES[S.settings.mode] ? S.settings.mode : "ar");
+
+function voicesFor(m) {
+  if (!("speechSynthesis" in window)) return [];
+  return speechSynthesis.getVoices()
+    .filter(v => v.lang && v.lang.toLowerCase().startsWith(MODES[m].lang))
+    .sort((a, b) => (GOOD_VOICE.test(b.name) - GOOD_VOICE.test(a.name)) || (PREFERRED[m].test(b.lang) - PREFERRED[m].test(a.lang)));
 }
+function voiceFor(m) {
+  const want = (S.settings.voices || {})[m] || (m === "ar" ? S.settings.voice : null);
+  const vs = voicesFor(m);
+  return vs.find(v => v.voiceURI === want) || vs[0] || null;
+}
+const hasVoice = () => !!(voiceFor(mode()) || voiceFor("ar"));
 if ("speechSynthesis" in window) {
-  findVoice();
-  speechSynthesis.onvoiceschanged = () => { findVoice(); if (view.name === "settings") render(); };
+  speechSynthesis.getVoices();
+  speechSynthesis.onvoiceschanged = () => { if (view.name === "settings") render(); };
 }
 function speakWith(voice, text) {
+  if (!voice || !text) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.voice = voice; u.lang = voice.lang; u.rate = S.settings.rate;
   speechSynthesis.speak(u);
 }
+function noVoice(m) {
+  if (noVoice[m]) return;
+  noVoice[m] = true;
+  toast(`No ${MODES[m].label} voice found. iPhone: Réglages → Accessibilité → Contenu énoncé → Voix → ${MODES[m].install}.`);
+}
+// Arabic text as is (letters, tests).
 function speak(text) {
   if (!("speechSynthesis" in window)) return;
-  if (!arVoice) findVoice();
-  if (!arVoice) { if (speak.warned) return; speak.warned = true; toast("No Arabic voice found. iPhone: Settings → Accessibility → Spoken Content → Voices → Arabic."); return; }
-  speakWith(arVoice, text.replace(/\.\.\./g, "").replace(/[٠-٩]+/g, ""));
+  const v = voiceFor("ar");
+  if (!v) return noVoice("ar");
+  speakWith(v, text.replace(/\.\.\./g, "").replace(/[٠-٩]+/g, ""));
 }
-const sayCard = c => speak(SAY[sayKey(c.tr)] || c.speak || c.ar);
+// A phrase, read the way chosen in Settings.
+function speakPhrase(tr, ar, m = mode()) {
+  if (!("speechSynthesis" in window)) return;
+  if (m !== "ar") {
+    const v = voiceFor(m);
+    if (v) return speakWith(v, phonetic(tr, m));
+    noVoice(m);
+  }
+  speak(sayFor(tr, ar));
+}
+const sayCard = c => speakPhrase(c.tr, c.speak || c.ar);
 
 // ---------- Router ----------
 let view = { name: "home" };
@@ -172,7 +206,7 @@ function tableHtml(t) {
   return `<div class="card gtable">
     <div class="gtitle">${esc(t.title)}</div>
     ${t.rows.map(([ar, tr, en]) => `
-      <button class="grow" data-act="speakText" data-arg="${esc(sayFor(tr, ar))}">
+      <button class="grow" data-act="sayPhrase" data-arg="${esc(tr)}" data-ar="${esc(ar)}">
         <span class="gen">${esc(en)}</span>
         ${S.settings.tr ? `<span class="tr">${esc(tr)}</span>` : ""}
         <span class="ar">${esc(ar)}</span>
@@ -214,7 +248,7 @@ function unit() {
       <div class="section-title">Conversation · tap a line</div>
       <div class="card dialogue">
         ${u.dialogue.map(([who, ar, tr, en]) => `
-          <button class="line ${who}" data-act="speakText" data-arg="${esc(sayFor(tr, ar))}">
+          <button class="line ${who}" data-act="sayPhrase" data-arg="${esc(tr)}" data-ar="${esc(ar)}">
             <span class="who">${who}</span>
             <span style="flex:1"><div class="ar">${esc(ar)}</div>
               ${S.settings.tr ? `<div class="tr" style="font-size:15px">${esc(tr)}</div>` : ""}
@@ -230,7 +264,7 @@ let session = null;
 
 function makeQuestion(card, pool) {
   const types = ["ar2en", "en2ar", "ar2en"];
-  if (arVoice) types.push("listen");
+  if (hasVoice()) types.push("listen");
   const type = pick(types);
   let others = shuffle(pool.filter(c => c.id !== card.id && c.en !== card.en && c.ar !== card.ar));
   if (others.length < 3) others = others.concat(shuffle(ALL_CARDS.filter(c => c.id !== card.id && c.en !== card.en && c.ar !== card.ar && !others.includes(c))));
@@ -511,34 +545,55 @@ function settings() {
         <div class="seg">${[[0.55, "Slow"], [0.75, "Normal"], [0.95, "Fast"]].map(([r, n]) =>
           `<button class="${st.rate === r ? "on" : ""}" data-act="rate" data-arg="${r}">${n}</button>`).join("")}</div></div>
     </div>
-    <div class="section-title">Voice · tap ▶ to hear, tap the name to choose</div>
+    <div class="section-title">Pronunciation</div>
+    <div class="card" style="padding:12px 16px 4px">
+      <b>Read phrases with</b>
+      <div class="seg" style="margin:10px 0 6px">${Object.entries(MODES).map(([k, m]) =>
+        `<button style="flex:1" class="${mode() === k ? "on" : ""}" data-act="setMode" data-arg="${k}">${m.label} voice</button>`).join("")}</div>
+      <div class="muted" style="font-size:14px;margin-bottom:6px">Arabic reads the Arabic script. Spanish and French read a phonetic spelling: right vowels, but the throat sounds (3, 7, kh) are approximated.</div>
+      <div class="row" style="border-top:1px solid var(--line)"><b>Compare</b></div>
+      ${[
+        ["plain", "Arabic, no vowel marks", SAMPLE_PLAIN, true],
+        ["ar", "Arabic, vowel marks", SAMPLE_MARKED, true],
+        ["es", "Spanish voice", phonetic(SAMPLE_TR, "es"), false],
+        ["fr", "French voice", phonetic(SAMPLE_TR, "fr"), false],
+      ].map(([k, label, text, isAr]) => `
+        <div class="row"><div style="min-width:0"><b>${label}</b>
+          <div class="muted ${isAr ? "ar" : ""}" style="font-size:14px;${isAr ? "text-align:left" : ""}">${esc(text)}</div></div>
+          <button class="speak" style="width:44px;height:44px;font-size:18px;flex:none" data-act="testMode" data-arg="${k}">▶</button></div>`).join("")}
+    </div>
+    <div class="section-title">${MODES[mode()].label} voices · ▶ to hear, tap a name to choose</div>
     <div class="card" style="padding:4px 16px">
-      ${arabicVoices().map((v, i) => `
+      ${voicesFor(mode()).map((v, i) => `
         <div class="row">
           <button style="flex:1;text-align:left" data-act="pickVoice" data-arg="${i}">
-            <b>${arVoice && v.voiceURI === arVoice.voiceURI ? "✅ " : ""}${esc(v.name)}</b>
+            <b>${voiceFor(mode()) && v.voiceURI === voiceFor(mode()).voiceURI ? "✅ " : ""}${esc(v.name)}</b>
             <div class="muted" style="font-size:14px">${esc(v.lang)}${GOOD_VOICE.test(v.name) ? " · high quality" : ""}</div>
           </button>
           <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="testVoice" data-arg="${i}">▶</button>
-        </div>`).join("") || `<div class="row muted">No Arabic voice on this device.</div>`}
+        </div>`).join("") || `<div class="row muted">No ${MODES[mode()].label} voice on this device.</div>`}
     </div>
-    <div class="section-title">Vowel marks test</div>
-    <div class="card" style="padding:4px 16px">
-      <div class="row"><div><b>Without vowel marks</b><div class="muted" style="font-size:14px">كيفك؟ قهوة: the old way</div></div>
-        <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="speakText" data-arg="كيفك؟ قهوة">▶</button></div>
-      <div class="row"><div><b>With vowel marks</b><div class="muted" style="font-size:14px">كِيفَكْ؟ أَهْوِه: should sound like "kifak? 2ahwe"</div></div>
-        <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="speakText" data-arg="كِيفَكْ؟ أَهْوِه">▶</button></div>
-    </div>
-    <div class="note" style="margin-top:10px">💡 More voices: iPhone Réglages → Accessibilité → Contenu énoncé → Voix → Arabe. Download one marked "améliorée" or "Premium", then come back here.</div>
-    <div class="note" style="margin-top:14px">ℹ️ The audio uses your phone's built-in Arabic voice. It speaks standard Arabic, so some Lebanese words sound a bit formal. Trust the transliteration for the Lebanese pronunciation.</div>
+    <div class="note" style="margin-top:10px">💡 More voices: iPhone Réglages → Accessibilité → Contenu énoncé → Voix → ${MODES[mode()].install}. Download one marked "améliorée" or "Premium", then come back here.</div>
     <div class="stack" style="margin-top:24px">
       <button class="btn btn-secondary" style="color:var(--red)" data-act="reset">Reset all progress</button>
     </div>
     <div class="muted" style="text-align:center;font-size:13px;margin-top:18px">Ahla · version ${APP_VERSION}</div>`;
 }
 ACTIONS.toggleSetting = k => { S.settings[k] = !S.settings[k]; save(); render(); };
-ACTIONS.testVoice = i => speakWith(arabicVoices()[i], SAMPLE);
-ACTIONS.pickVoice = i => { const v = arabicVoices()[i]; S.settings.voice = v.voiceURI; save(); findVoice(); render(); speakWith(v, SAMPLE); };
+const sampleFor = m => (m === "ar" ? SAMPLE_MARKED : phonetic(SAMPLE_TR, m));
+ACTIONS.testVoice = i => speakWith(voicesFor(mode())[i], sampleFor(mode()));
+ACTIONS.pickVoice = i => {
+  const v = voicesFor(mode())[i];
+  S.settings.voices = { ...(S.settings.voices || {}), [mode()]: v.voiceURI };
+  save(); render(); speakWith(v, sampleFor(mode()));
+};
+ACTIONS.setMode = k => { S.settings.mode = k; save(); render(); ACTIONS.testMode(k); };
+ACTIONS.testMode = k => {
+  if (k === "plain") speak(SAMPLE_PLAIN);
+  else if (k === "ar") speak(SAMPLE_MARKED);
+  else speakPhrase(SAMPLE_TR, SAMPLE_MARKED, k);
+};
+ACTIONS.sayPhrase = (tr, el) => speakPhrase(tr, el.dataset.ar);
 ACTIONS.rate = r => { S.settings.rate = +r; save(); render(); speak("مرحبا"); };
 ACTIONS.reset = () => { if (confirm("Delete all your progress? This can't be undone.")) { S = defaults(); save(); go("home"); } };
 
