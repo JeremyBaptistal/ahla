@@ -1,5 +1,6 @@
 // Ahla: a small Lebanese Arabic learning app. No build step, no dependencies.
 
+const APP_VERSION = "6"; // shown in Settings, so you can check your phone has the latest
 const KEY = "ahla-progress-v1";
 const DAY_MS = 86400000;
 const LESSON_SIZE = 6;
@@ -521,11 +522,19 @@ function settings() {
           <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="testVoice" data-arg="${i}">▶</button>
         </div>`).join("") || `<div class="row muted">No Arabic voice on this device.</div>`}
     </div>
+    <div class="section-title">Vowel marks test</div>
+    <div class="card" style="padding:4px 16px">
+      <div class="row"><div><b>Without vowel marks</b><div class="muted" style="font-size:14px">كيفك؟ قهوة: the old way</div></div>
+        <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="speakText" data-arg="كيفك؟ قهوة">▶</button></div>
+      <div class="row"><div><b>With vowel marks</b><div class="muted" style="font-size:14px">كِيفَكْ؟ أَهْوِه: should sound like "kifak? 2ahwe"</div></div>
+        <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="speakText" data-arg="كِيفَكْ؟ أَهْوِه">▶</button></div>
+    </div>
     <div class="note" style="margin-top:10px">💡 More voices: iPhone Réglages → Accessibilité → Contenu énoncé → Voix → Arabe. Download one marked "améliorée" or "Premium", then come back here.</div>
     <div class="note" style="margin-top:14px">ℹ️ The audio uses your phone's built-in Arabic voice. It speaks standard Arabic, so some Lebanese words sound a bit formal. Trust the transliteration for the Lebanese pronunciation.</div>
     <div class="stack" style="margin-top:24px">
       <button class="btn btn-secondary" style="color:var(--red)" data-act="reset">Reset all progress</button>
-    </div>`;
+    </div>
+    <div class="muted" style="text-align:center;font-size:13px;margin-top:18px">Ahla · version ${APP_VERSION}</div>`;
 }
 ACTIONS.toggleSetting = k => { S.settings[k] = !S.settings[k]; save(); render(); };
 ACTIONS.testVoice = i => speakWith(arabicVoices()[i], SAMPLE);

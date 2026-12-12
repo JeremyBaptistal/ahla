@@ -1,13 +1,16 @@
-// Offline support: serve from cache, refresh the cache in the background.
-// Bump VERSION when you change files so phones pick up the new version.
-const VERSION = "ahla-v5";
+// Offline support.
+// Online: always fetch the latest files (so updates show up right away) and keep a copy.
+// Offline or very slow network: use the saved copy.
+// Bump VERSION when you change files.
+const VERSION = "ahla-v6";
 const FILES = [
   "./", "index.html", "styles.css", "app.js", "data.js", "voice.js", "manifest.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)));
+  // cache: "reload" skips the browser's HTTP cache, so we never store an old copy.
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))));
   self.skipWaiting();
 });
 
@@ -18,13 +21,21 @@ self.addEventListener("activate", e => {
 });
 
 self.addEventListener("fetch", e => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(caches.open(VERSION).then(async cache => {
-    const cached = await cache.match(e.request, { ignoreSearch: true });
-    const network = fetch(e.request).then(res => {
+  if (e.request.method !== "GET" || !e.request.url.startsWith(self.location.origin)) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    const network = fetch(e.request, { cache: "no-cache" }).then(res => {
       if (res.ok) cache.put(e.request, res.clone());
       return res;
-    }).catch(() => cached);
+    });
+    network.catch(() => {}); // offline: handled below
+    // Give the network 4 seconds, then fall back to the saved copy.
+    const timeout = new Promise(resolve => setTimeout(resolve, 4000));
+    try {
+      const res = await Promise.race([network, timeout]);
+      if (res) return res;
+    } catch (err) {}
+    const cached = await cache.match(e.request, { ignoreSearch: true });
     return cached || network;
-  }));
+  })());
 });
