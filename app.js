@@ -66,7 +66,7 @@ function toast(msg, ms = 3500) {
 
 // ---------- Speech (uses the phone's built-in Arabic voice) ----------
 let arVoice = null;
-const SAMPLE = "مرحبا، كيفك؟ أنا منيح، الحمد لله";
+const SAMPLE = "مَرْحَبا، كِيفَكْ؟ أَنا مْنِيحْ، الحَمْدِلّا";
 const GOOD_VOICE = /premium|enhanced|amélior|siri|neural|natural/i;
 const arabicVoices = () => ("speechSynthesis" in window ? speechSynthesis.getVoices() : [])
   .filter(v => v.lang && v.lang.toLowerCase().startsWith("ar"))
@@ -92,7 +92,7 @@ function speak(text) {
   if (!arVoice) { if (speak.warned) return; speak.warned = true; toast("No Arabic voice found. iPhone: Settings → Accessibility → Spoken Content → Voices → Arabic."); return; }
   speakWith(arVoice, text.replace(/\.\.\./g, "").replace(/[٠-٩]+/g, ""));
 }
-const sayCard = c => speak(c.speak || c.ar);
+const sayCard = c => speak(SAY[sayKey(c.tr)] || c.speak || c.ar);
 
 // ---------- Router ----------
 let view = { name: "home" };
@@ -171,7 +171,7 @@ function tableHtml(t) {
   return `<div class="card gtable">
     <div class="gtitle">${esc(t.title)}</div>
     ${t.rows.map(([ar, tr, en]) => `
-      <button class="grow" data-act="speakText" data-arg="${esc(ar)}">
+      <button class="grow" data-act="speakText" data-arg="${esc(sayFor(tr, ar))}">
         <span class="gen">${esc(en)}</span>
         ${S.settings.tr ? `<span class="tr">${esc(tr)}</span>` : ""}
         <span class="ar">${esc(ar)}</span>
@@ -213,7 +213,7 @@ function unit() {
       <div class="section-title">Conversation · tap a line</div>
       <div class="card dialogue">
         ${u.dialogue.map(([who, ar, tr, en]) => `
-          <button class="line ${who}" data-act="speakText" data-arg="${esc(ar)}">
+          <button class="line ${who}" data-act="speakText" data-arg="${esc(sayFor(tr, ar))}">
             <span class="who">${who}</span>
             <span style="flex:1"><div class="ar">${esc(ar)}</div>
               ${S.settings.tr ? `<div class="tr" style="font-size:15px">${esc(tr)}</div>` : ""}
