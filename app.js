@@ -1,6 +1,6 @@
 // Ahla: a small Lebanese Arabic learning app. No build step, no dependencies.
 
-const APP_VERSION = "7"; // shown in Settings, so you can check your phone has the latest
+const APP_VERSION = "8"; // shown in Settings, so you can check your phone has the latest
 const KEY = "ahla-progress-v1";
 const DAY_MS = 86400000;
 const LESSON_SIZE = 6;
@@ -69,7 +69,10 @@ function toast(msg, ms = 3500) {
 // Three ways to read a phrase (chosen in Settings):
 //   ar:      an Arabic voice reads the vowel-marked spelling from voice.js
 //   es / fr: a Spanish or French voice reads a phonetic spelling of the transliteration
+// rec: real recordings (Mimi, Lebanese voice from ElevenLabs) from audio/; falls back to the Arabic voice.
+const AUDIO_FILES = typeof AUDIO === "object" ? AUDIO : {};
 const MODES = {
+  rec: { label: "Mimi", rec: true },
   ar: { label: "Arabic", lang: "ar", install: "Arabe" },
   es: { label: "Spanish", lang: "es", install: "Espagnol" },
   fr: { label: "French", lang: "fr", install: "Français" },
@@ -80,10 +83,10 @@ const SAMPLE_MARKED = "مَرْحَبا، كِيفَكْ؟ أَنا مْنِيح
 const GOOD_VOICE = /premium|enhanced|amélior|siri|neural|natural/i;
 // Lebanese Arabic voices first; Latin American Spanish (softer j, closer to Arabic h).
 const PREFERRED = { ar: /lb/i, es: /mx|us|419|co|ar/i, fr: /fr-fr/i };
-const mode = () => (MODES[S.settings.mode] ? S.settings.mode : "ar");
+const mode = () => (MODES[S.settings.pron] ? S.settings.pron : "rec");
 
 function voicesFor(m) {
-  if (!("speechSynthesis" in window)) return [];
+  if (MODES[m].rec || !("speechSynthesis" in window)) return [];
   return speechSynthesis.getVoices()
     .filter(v => v.lang && v.lang.toLowerCase().startsWith(MODES[m].lang))
     .sort((a, b) => (GOOD_VOICE.test(b.name) - GOOD_VOICE.test(a.name)) || (PREFERRED[m].test(b.lang) - PREFERRED[m].test(a.lang)));
@@ -93,13 +96,22 @@ function voiceFor(m) {
   const vs = voicesFor(m);
   return vs.find(v => v.voiceURI === want) || vs[0] || null;
 }
-const hasVoice = () => !!(voiceFor(mode()) || voiceFor("ar"));
+const hasVoice = () => mode() === "rec" || !!(voiceFor(mode()) || voiceFor("ar"));
 if ("speechSynthesis" in window) {
   speechSynthesis.getVoices();
   speechSynthesis.onvoiceschanged = () => { if (view.name === "settings") render(); };
 }
+const player = new Audio();
+function playFile(src) {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  player.pause();
+  player.src = src;
+  player.playbackRate = S.settings.rate / 0.75;
+  player.play().catch(() => {});
+}
 function speakWith(voice, text) {
   if (!voice || !text) return;
+  player.pause();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.voice = voice; u.lang = voice.lang; u.rate = S.settings.rate;
@@ -119,6 +131,11 @@ function speak(text) {
 }
 // A phrase, read the way chosen in Settings.
 function speakPhrase(tr, ar, m = mode()) {
+  if (m === "rec") {
+    const file = AUDIO_FILES[sayKey(tr)];
+    if (file) return playFile(file);
+    m = "ar"; // no recording for this one: use the phone's Arabic voice
+  }
   if (!("speechSynthesis" in window)) return;
   if (m !== "ar") {
     const v = voiceFor(m);
@@ -549,10 +566,11 @@ function settings() {
     <div class="card" style="padding:12px 16px 4px">
       <b>Read phrases with</b>
       <div class="seg" style="margin:10px 0 6px">${Object.entries(MODES).map(([k, m]) =>
-        `<button style="flex:1" class="${mode() === k ? "on" : ""}" data-act="setMode" data-arg="${k}">${m.label} voice</button>`).join("")}</div>
-      <div class="muted" style="font-size:14px;margin-bottom:6px">Arabic reads the Arabic script. Spanish and French read a phonetic spelling: right vowels, but the throat sounds (3, 7, kh) are approximated.</div>
+        `<button style="flex:1;padding:6px 4px" class="${mode() === k ? "on" : ""}" data-act="setMode" data-arg="${k}">${m.rec ? "🎙 " : ""}${m.label}</button>`).join("")}</div>
+      <div class="muted" style="font-size:14px;margin-bottom:6px">🎙 Mimi: real recordings of a Lebanese voice from Beirut (best). The others use your phone's voices: Arabic reads the script, Spanish and French read a phonetic spelling.</div>
       <div class="row" style="border-top:1px solid var(--line)"><b>Compare</b></div>
       ${[
+        ["rec", "🎙 Mimi (recorded, Lebanese)", "مرحبا، كيفك؟", true],
         ["plain", "Arabic, no vowel marks", SAMPLE_PLAIN, true],
         ["ar", "Arabic, vowel marks", SAMPLE_MARKED, true],
         ["es", "Spanish voice", phonetic(SAMPLE_TR, "es"), false],
@@ -562,6 +580,7 @@ function settings() {
           <div class="muted ${isAr ? "ar" : ""}" style="font-size:14px;${isAr ? "text-align:left" : ""}">${esc(text)}</div></div>
           <button class="speak" style="width:44px;height:44px;font-size:18px;flex:none" data-act="testMode" data-arg="${k}">▶</button></div>`).join("")}
     </div>
+    ${MODES[mode()].rec ? "" : `
     <div class="section-title">${MODES[mode()].label} voices · ▶ to hear, tap a name to choose</div>
     <div class="card" style="padding:4px 16px">
       ${voicesFor(mode()).map((v, i) => `
@@ -574,6 +593,7 @@ function settings() {
         </div>`).join("") || `<div class="row muted">No ${MODES[mode()].label} voice on this device.</div>`}
     </div>
     <div class="note" style="margin-top:10px">💡 More voices: iPhone Réglages → Accessibilité → Contenu énoncé → Voix → ${MODES[mode()].install}. Download one marked "améliorée" or "Premium", then come back here.</div>
+    `}
     <div class="stack" style="margin-top:24px">
       <button class="btn btn-secondary" style="color:var(--red)" data-act="reset">Reset all progress</button>
     </div>
@@ -587,9 +607,10 @@ ACTIONS.pickVoice = i => {
   S.settings.voices = { ...(S.settings.voices || {}), [mode()]: v.voiceURI };
   save(); render(); speakWith(v, sampleFor(mode()));
 };
-ACTIONS.setMode = k => { S.settings.mode = k; save(); render(); ACTIONS.testMode(k); };
+ACTIONS.setMode = k => { S.settings.pron = k; save(); render(); ACTIONS.testMode(k); };
 ACTIONS.testMode = k => {
-  if (k === "plain") speak(SAMPLE_PLAIN);
+  if (k === "rec") speakPhrase("marhaba, kifak?", "", "rec");
+  else if (k === "plain") speak(SAMPLE_PLAIN);
   else if (k === "ar") speak(SAMPLE_MARKED);
   else speakPhrase(SAMPLE_TR, SAMPLE_MARKED, k);
 };

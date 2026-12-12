@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahla · check recordings</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+ .r{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+ .r.now{background:#fff7e8}.r.bad{background:var(--red-soft)}
+ .r .t{flex:1}.r .ar{font-size:22px;display:block}
+ .bad-btn{border:2px solid var(--line);border-radius:10px;padding:6px 10px;font-weight:700}
+ .r.bad .bad-btn{border-color:var(--red);color:var(--red)}
+ textarea{width:100%;height:80px;font:inherit;border-radius:12px;border:1px solid var(--line);padding:8px}
+</style></head><body><main>
+<h2>Check Mimi's recordings</h2>
+<p class="muted">Each line should say exactly that phrase: nothing cut off, nothing from the next phrase.
+Press <b>▶ Play all</b> and follow along; tap <b>Wrong</b> on any that sound off.</p>
+<div class="seg" style="margin-bottom:12px"><button class="on" id="f1">To check (72)</button><button id="f2">All phrases</button></div>
+<div class="stack"><button class="btn btn-primary" id="all">▶ Play all</button></div>
+<div class="card" style="padding:4px 12px;margin-top:12px" id="list"></div>
+<div class="section-title">Wrong ones (send me this list)</div>
+<textarea id="out" readonly placeholder="Nothing marked: all good!"></textarea>
+</main>
+<script src="../data.js"></script><script src="../voice.js"></script><script src="../audio/manifest.js"></script>
+<script>
+const CHECK = ["ahlein", "ahla w sahla", "saba7 el kheir", "saba7 el nour", "masa el kheir", "masa el nour", "bye", "ma3 el salame", "bshoufak ba3dein", "tesba7 3a kheir", "ahlein saba7 el kheir", "yalla bye", "kif el 7al", "shu l akhbar", "mne7", "mne7a", "tamam", "el 7amdella", "mesh battal", "w enta", "marhaba kifak", "tamam shu l akhbar", "shu esmak", "esmi", "ana", "tsharrafna", "men wein enta", "ana men", "saken b", "2addeish 3omrak", "3omri sene", "3am bet3allam 3arabe", "b7ke shway 3arabe", "ahla shu esmak", "esmi karim w enta", "esmi rami tsharrafna", "ana men fransa 3am bet3allam 3arabe", "shukran", "merci", "yeslamo", "mne7 el 7amdella w enta", "tlete", "arb3a", "khamse", "sette", "sab3a", "tmene", "tes3a", "3afwan", "3ande badde", "3andak baddak", "3andik baddik", "3ando baddo", "3anda badda", "3anna baddna", "3andkon baddkon", "3andon baddon", "3ande", "ma 3ande", "3andak", "3ando", "3anna", "3ande su2al", "3andak wa2t", "ma badde", "shu baddak", "badde rou7", "badda tnem", "ana bekol", "enta btekol", "ente btekle", "huwwe byekol"];
+const items = [];
+const seen = new Set();
+const add = (tr, ar, en) => { const k = sayKey(tr); if (seen.has(k) || !AUDIO[k]) return; seen.add(k); items.push({ k, tr, ar, en }); };
+UNITS.forEach(u => { u.cards.forEach(c => add(c.tr, c.ar, c.en)); (u.table?.rows || []).forEach(r => add(r[1], r[0], r[2])); (u.dialogue || []).forEach(d => add(d[2], d[1], d[3])); });
+const bad = new Set(JSON.parse(localStorage.getItem("ahla-review-bad") || "[]"));
+let showAll = false, playing = null;
+const audio = new Audio();
+const list = document.getElementById("list");
+function shown() { return showAll ? items : items.filter(i => CHECK.includes(i.k)); }
+function draw() {
+  list.innerHTML = shown().map((i, n) => `<div class="r ${bad.has(i.k) ? "bad" : ""}" id="r${n}">
+    <button class="speak" style="width:40px;height:40px;font-size:16px" data-play="${n}">▶</button>
+    <span class="t"><span class="ar">${i.ar}</span><span class="tr">${i.tr}</span> · <span class="muted">${i.en}</span></span>
+    <button class="bad-btn" data-bad="${i.k}">Wrong</button></div>`).join("");
+  document.getElementById("out").value = [...bad].join("\n");
+}
+function play(n, chain) {
+  const it = shown()[n]; if (!it) { playing = null; return; }
+  document.querySelectorAll(".r.now").forEach(e => e.classList.remove("now"));
+  const row = document.getElementById("r" + n); row.classList.add("now"); row.scrollIntoView({ block: "center", behavior: "smooth" });
+  audio.src = "../" + AUDIO[it.k]; audio.play();
+  audio.onended = chain ? () => setTimeout(() => play(n + 1, true), 700) : null;
+}
+list.onclick = e => {
+  const p = e.target.closest("[data-play]"), b = e.target.closest("[data-bad]");
+  if (p) play(+p.dataset.play, false);
+  if (b) { const k = b.dataset.bad; bad.has(k) ? bad.delete(k) : bad.add(k); localStorage.setItem("ahla-review-bad", JSON.stringify([...bad])); draw(); }
+};
+document.getElementById("all").onclick = () => play(0, true);
+document.getElementById("f1").onclick = () => { showAll = false; f1.classList.add("on"); f2.classList.remove("on"); draw(); };
+document.getElementById("f2").onclick = () => { showAll = true; f2.classList.add("on"); f1.classList.remove("on"); draw(); };
+draw();
+</script></body></html>
