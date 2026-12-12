@@ -344,7 +344,7 @@ function lesson() {
         <button class="btn btn-primary" data-act="next">Continue</button></div>`;
     }
     body = `<div class="prompt-label">Which sound is this letter?</div>
-      <div class="card teach"><div class="big-ar ar" style="font-size:72px">${s.form}</div>
+      <div class="card teach"><div class="big-ar ar" style="font-size:60px">${s.form}</div>
       <div class="muted">${s.formName} form</div></div>
       <div class="choices" style="grid-template-columns:1fr 1fr">${choices}</div>${fb}`;
   }
@@ -354,7 +354,7 @@ function lesson() {
       <button class="icon-btn" data-act="quit" aria-label="Quit">✕</button>
       <div class="progress"><div style="width:${pct}%"></div></div>
     </div>
-    <div class="stage">${body}</div>`;
+    <div class="stage ${s.kind === "q" || s.kind === "lq" ? "quiz" : ""} ${session.answered ? "answered" : ""}">${body}</div>`;
 }
 
 ACTIONS.answer = k => {

@@ -28,6 +28,7 @@ main {
   margin: 0 auto;
   padding: calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 28px);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -108,7 +109,18 @@ h1, h2, h3 { margin: 0; }
 .choice.correct { border-color: var(--green); background: var(--green-soft); box-shadow: 0 3px 0 var(--green); }
 .choice.wrong { border-color: var(--red); background: var(--red-soft); box-shadow: 0 3px 0 var(--red); }
 .choice[disabled] { cursor: default; }
-.feedback { margin-top: auto; padding-top: 18px; }
+/* Feedback slides up from the bottom, so Continue is always on screen */
+.feedback {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  max-width: 560px; margin: 0 auto;
+  padding: 16px 18px calc(env(safe-area-inset-bottom) + 16px);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -6px 24px rgba(0,0,0,.12);
+  animation: up .18s ease-out;
+}
+.feedback.good { background: #e3f1e9; }
+.feedback.bad { background: #fbe5e4; }
+.feedback.bad .btn-primary { background: var(--red); box-shadow: 0 4px 0 #9e1f1e; }
 .feedback .msg { font-weight: 800; font-size: 20px; margin-bottom: 4px; }
 .feedback.good .msg { color: var(--green); }
 .feedback.bad .msg { color: var(--red); }
@@ -162,3 +174,18 @@ h1, h2, h3 { margin: 0; }
 .grow .gen { font-size: 15px; color: #444; }
 .grow .tr { font-size: 15px; }
 .grow .ar { font-size: 22px; text-align: right; min-width: 70px; }
+
+/* Compact quiz screens so the question and all 4 answers fit without scrolling */
+.quiz-head { margin-bottom: 12px; }
+.quiz .prompt-label { margin-bottom: 8px; }
+.quiz .teach { padding: 14px 12px; }
+.quiz .teach .speak { width: 48px; height: 48px; font-size: 22px; margin-top: 6px; }
+.quiz .big-ar { font-size: 38px; line-height: 1.35; }
+.quiz .big-tr { font-size: 18px; }
+.quiz .big-en { font-size: 22px; }
+.quiz .speak.big { width: 80px; height: 80px; font-size: 34px; margin: 10px auto; }
+.quiz .choices { gap: 8px; margin-top: 14px; }
+.quiz .choice { padding: 9px 12px; font-size: 17px; }
+.quiz .choice .ar { font-size: 23px; line-height: 1.4; }
+/* Room under the answers so the feedback bar never hides them */
+.quiz.answered { padding-bottom: 170px; }
