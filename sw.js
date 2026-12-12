@@ -1,6 +1,6 @@
 // Offline support: serve from cache, refresh the cache in the background.
 // Bump VERSION when you change files so phones pick up the new version.
-const VERSION = "ahla-v2";
+const VERSION = "ahla-v3";
 const FILES = [
   "./", "index.html", "styles.css", "app.js", "data.js", "manifest.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",

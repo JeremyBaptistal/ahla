@@ -66,19 +66,31 @@ function toast(msg, ms = 3500) {
 
 // ---------- Speech (uses the phone's built-in Arabic voice) ----------
 let arVoice = null;
+const SAMPLE = "مرحبا، كيفك؟ أنا منيح، الحمد لله";
+const GOOD_VOICE = /premium|enhanced|amélior|siri|neural|natural/i;
+const arabicVoices = () => ("speechSynthesis" in window ? speechSynthesis.getVoices() : [])
+  .filter(v => v.lang && v.lang.toLowerCase().startsWith("ar"))
+  // Best-sounding voices first: Lebanese, then premium/enhanced, then the rest.
+  .sort((a, b) => (/lb/i.test(b.lang) - /lb/i.test(a.lang)) || (GOOD_VOICE.test(b.name) - GOOD_VOICE.test(a.name)));
 function findVoice() {
-  const vs = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith("ar"));
-  arVoice = vs.find(v => /lb/i.test(v.lang)) || vs.find(v => /sa/i.test(v.lang)) || vs[0] || null;
+  const vs = arabicVoices();
+  arVoice = vs.find(v => v.voiceURI === S.settings.voice) || vs[0] || null;
 }
-if ("speechSynthesis" in window) { findVoice(); speechSynthesis.onvoiceschanged = findVoice; }
+if ("speechSynthesis" in window) {
+  findVoice();
+  speechSynthesis.onvoiceschanged = () => { findVoice(); if (view.name === "settings") render(); };
+}
+function speakWith(voice, text) {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = voice; u.lang = voice.lang; u.rate = S.settings.rate;
+  speechSynthesis.speak(u);
+}
 function speak(text) {
   if (!("speechSynthesis" in window)) return;
   if (!arVoice) findVoice();
   if (!arVoice) { if (speak.warned) return; speak.warned = true; toast("No Arabic voice found. iPhone: Settings → Accessibility → Spoken Content → Voices → Arabic."); return; }
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/\.\.\./g, "").replace(/[٠-٩]+/g, ""));
-  u.voice = arVoice; u.lang = arVoice.lang; u.rate = S.settings.rate;
-  speechSynthesis.speak(u);
+  speakWith(arVoice, text.replace(/\.\.\./g, "").replace(/[٠-٩]+/g, ""));
 }
 const sayCard = c => speak(c.speak || c.ar);
 
@@ -497,15 +509,27 @@ function settings() {
       <div class="row"><div><b>Voice speed</b></div>
         <div class="seg">${[[0.55, "Slow"], [0.75, "Normal"], [0.95, "Fast"]].map(([r, n]) =>
           `<button class="${st.rate === r ? "on" : ""}" data-act="rate" data-arg="${r}">${n}</button>`).join("")}</div></div>
-      <div class="row"><div><b>Test voice</b><div class="muted" style="font-size:14px">${arVoice ? esc(arVoice.name + " · " + arVoice.lang) : "No Arabic voice found"}</div></div>
-        <button class="speak" style="width:44px;height:44px;font-size:20px" data-act="speakText" data-arg="مرحبا، كيفك؟">🔊</button></div>
     </div>
+    <div class="section-title">Voice · tap ▶ to hear, tap the name to choose</div>
+    <div class="card" style="padding:4px 16px">
+      ${arabicVoices().map((v, i) => `
+        <div class="row">
+          <button style="flex:1;text-align:left" data-act="pickVoice" data-arg="${i}">
+            <b>${arVoice && v.voiceURI === arVoice.voiceURI ? "✅ " : ""}${esc(v.name)}</b>
+            <div class="muted" style="font-size:14px">${esc(v.lang)}${GOOD_VOICE.test(v.name) ? " · high quality" : ""}</div>
+          </button>
+          <button class="speak" style="width:44px;height:44px;font-size:18px" data-act="testVoice" data-arg="${i}">▶</button>
+        </div>`).join("") || `<div class="row muted">No Arabic voice on this device.</div>`}
+    </div>
+    <div class="note" style="margin-top:10px">💡 More voices: iPhone Réglages → Accessibilité → Contenu énoncé → Voix → Arabe. Download one marked "améliorée" or "Premium", then come back here.</div>
     <div class="note" style="margin-top:14px">ℹ️ The audio uses your phone's built-in Arabic voice. It speaks standard Arabic, so some Lebanese words sound a bit formal. Trust the transliteration for the Lebanese pronunciation.</div>
     <div class="stack" style="margin-top:24px">
       <button class="btn btn-secondary" style="color:var(--red)" data-act="reset">Reset all progress</button>
     </div>`;
 }
 ACTIONS.toggleSetting = k => { S.settings[k] = !S.settings[k]; save(); render(); };
+ACTIONS.testVoice = i => speakWith(arabicVoices()[i], SAMPLE);
+ACTIONS.pickVoice = i => { const v = arabicVoices()[i]; S.settings.voice = v.voiceURI; save(); findVoice(); render(); speakWith(v, SAMPLE); };
 ACTIONS.rate = r => { S.settings.rate = +r; save(); render(); speak("مرحبا"); };
 ACTIONS.reset = () => { if (confirm("Delete all your progress? This can't be undone.")) { S = defaults(); save(); go("home"); } };
 
